@@ -91,8 +91,12 @@ to end, say so explicitly.
 - **Conventional Commits** for every commit on `main` and every PR title
   (`feat:`, `fix:`, `perf:`, `docs:`, `chore:`, `ci:`, `refactor:`,
   `test:`, `build:`, optional scope and `!`). The `commits` check enforces it.
-- Merging `main` into `release` tags a new version computed from the
-  commits (`fix:` patch, `feat:` minor, `!` major) and publishes a GitHub
-  release. Before 1.0, breaking changes are expected; mark them with `!`.
+- **Releases are made by hand from `main`:** run the Release workflow
+  (`gh workflow run release.yml --ref main`). It tags the next version
+  computed from the commits (`fix:` patch, `feat:` minor, `!` major) and
+  publishes a GitHub release. Apps then `go get github.com/danielgtmn/ablage@vX.Y.Z`.
+  There is no release branch. A pushed version is permanent (the Go module
+  proxy keeps it), so release on purpose, not on every merge. Before 1.0,
+  breaking changes are expected; mark them with `!`.
 - Update the wiki (and README where it covers the same) in the same PR as
   the behaviour it describes.
