@@ -1,6 +1,7 @@
 // Package cosmosstore keeps ablage tables in Azure Cosmos DB (API for
-// NoSQL). It is a prototype: it passes the conformance suite (storetest)
-// against the Cosmos DB emulator, with the limits listed below.
+// NoSQL). It passes the conformance suite (storetest) against the Cosmos
+// DB emulator. It is its own Go module, so only apps that use it depend on
+// the Azure SDK.
 //
 // # Layout
 //
@@ -8,32 +9,40 @@
 // carries the partition key value given to New (for example a tenant), and
 // all tables of the store share it. That makes every operation a
 // single-partition operation and lets a transaction commit as one
-// transactional batch. A logical partition holds at most 20 GB.
+// transactional batch. A logical partition holds at most 20 GB and serves
+// at most 10,000 RU/s. Create the container with CreateContainer, which
+// also sets the indexing policy the tables need (see IndexingPolicy).
 //
 // # Transactions
 //
 // Writes are buffered in the client and committed with optimistic
-// concurrency (ETags) as a transactional batch: a write fails with
+// concurrency (ETags) as one transactional batch: a write fails with
 // ablage.ErrStale if a row it changes was changed by someone else since it
-// was read. Operations outside Tx retry such conflicts a few times.
-// Cosmos DB takes at most 100 operations per batch; a transaction that
-// writes more documents (rows and unique-value guards) is committed in
-// several batches and is then not atomic. Reads inside a transaction see
-// its own writes; they are not repeatable (read committed).
+// was read. Operations outside Tx retry such conflicts (WithRetries).
+// Reads inside a transaction see its own writes; they are not repeatable
+// (read committed).
+//
+// Cosmos DB takes at most 100 operations (and 2 MB) in one batch, so a
+// transaction, or an operation outside one such as an Update matching many
+// rows, can write at most 100 documents: each row once, plus one for each
+// unique value it sets or releases and one for each row its new
+// references point to. Beyond that it fails with ablage.ErrTooLarge and
+// writes nothing (see ablage.Limiter).
+//
+// # References
+//
+// A write checks that its references exist and touches the referenced
+// rows in the same batch (WithoutReferenceTouches turns this off), so a
+// row deleted concurrently cannot leave a dangling reference.
 //
 // # Cost
 //
-// Lookups by id are point reads (1 RU for a small document). Unique values
-// are claimed with guard documents, which also make UpsertOn a point read.
-// Stats counts the requests a Store made.
-//
-// # Limits
-//
-//   - References are checked when written, not locked: a row deleted
-//     concurrently with an insert referencing it can leave a dangling
-//     reference.
-//   - Aggregate reads the matching rows and computes in the client.
-//   - Offset is executed by Cosmos DB, which charges for the skipped rows.
+// Lookups by id, also within a scope, are point reads (1 RU for a small
+// document). A single Insert outside a transaction is one batch without
+// reads. Unique values are claimed with small guard documents, which also
+// make UpsertOn two point reads. Stats counts the requests a Store made.
+// Aggregate reads only the fields it needs and computes in the client.
+// Offset is executed by Cosmos DB, which charges for the skipped rows.
 package cosmosstore
 
 import (
@@ -56,10 +65,11 @@ type Store struct {
 }
 
 type shared struct {
-	c       *azcosmos.ContainerClient
-	pkValue string
-	pk      azcosmos.PartitionKey
-	retries int
+	c         *azcosmos.ContainerClient
+	pkValue   string
+	pk        azcosmos.PartitionKey
+	retries   int
+	looseRefs bool
 
 	mu       sync.Mutex
 	cat      ablage.Catalog
@@ -74,6 +84,16 @@ type Option func(*shared)
 // WithRetries sets how often an operation outside Tx is retried after a
 // conflicting concurrent write (default 3).
 func WithRetries(n int) Option { return func(s *shared) { s.retries = n } }
+
+// WithoutReferenceTouches stops writes from touching the rows their
+// references point to. A touch is a small patch in the same batch that
+// makes a concurrent delete of the referenced row fail and start over; it
+// costs a write of the referenced row (RU in proportion to its size) and
+// makes concurrent updates of that row retry. Without it, a row deleted at
+// the same time as a row referencing it is written can leave a dangling
+// reference. A single Insert outside a transaction still checks the
+// reference with a touch, as it reads nothing before.
+func WithoutReferenceTouches() Option { return func(s *shared) { s.looseRefs = true } }
 
 // New returns a store keeping its tables in container c, in the logical
 // partition partition. The container must be partitioned on /pk; see
@@ -116,7 +136,14 @@ func CreateContainer(ctx context.Context, db *azcosmos.DatabaseClient, id string
 	return db.NewContainer(id)
 }
 
+// MaxWrites implements ablage.Limiter: Cosmos DB takes at most 100
+// operations in one transactional batch. Each row written counts once,
+// plus once for each unique value it sets or releases and once for each
+// row its new references point to (see WithoutReferenceTouches).
+func (s *Store) MaxWrites() int { return maxBatchOps }
+
 var (
+	_ ablage.Limiter        = (*Store)(nil)
 	_ ablage.Store          = (*Store)(nil)
 	_ ablage.Aggregator     = (*Store)(nil)
 	_ ablage.UniqueUpserter = (*Store)(nil)
@@ -194,9 +221,9 @@ func (s *Store) runOp(ctx context.Context, blind bool, fn func(x *txn) error) er
 		if s.tx.done {
 			return errors.New("cosmosstore: the transaction has ended (use the outer store)")
 		}
-		mark := len(s.tx.undo)
+		sp := s.tx.savepoint()
 		if err := fn(s.tx); err != nil {
-			s.tx.rollbackTo(mark)
+			s.tx.rollbackTo(sp)
 			return err
 		}
 		return nil
@@ -407,8 +434,8 @@ func (s *Store) Delete(ctx context.Context, table string, where ablage.Cond) (in
 	return n, err
 }
 
-// Aggregate implements ablage.Aggregator. It reads the matching rows and
-// aggregates in the client.
+// Aggregate implements ablage.Aggregator. It reads the fields it needs of
+// the matching rows and aggregates in the client.
 func (s *Store) Aggregate(ctx context.Context, table string, a ablage.Aggregation) ([]ablage.Row, error) {
 	t, err := s.sh.table(table)
 	if err != nil {
@@ -419,7 +446,15 @@ func (s *Store) Aggregate(ctx context.Context, table string, a ablage.Aggregatio
 	}
 	var out []ablage.Row
 	err = s.run(ctx, func(x *txn) error {
-		list, err := x.find(ctx, t, ablage.Query{Where: a.Where, OrderBy: []ablage.Order{ablage.Asc("id")}})
+		// Only the fields the aggregation needs, including those of the
+		// condition (filtered in the client for long In lists).
+		fields := append(append([]string{}, a.GroupBy...), a.Where.Fields()...)
+		for _, v := range a.Values {
+			if v.Field != "" {
+				fields = append(fields, v.Field)
+			}
+		}
+		list, err := x.findFields(ctx, t, ablage.Query{Where: a.Where}, fields)
 		if err != nil {
 			return err
 		}

@@ -27,7 +27,24 @@ var (
 	// ErrUnsupported: the store lacks an optional interface the operation
 	// needs, e.g. Aggregator.
 	ErrUnsupported = errors.New("ablage: not supported by the store")
+	// ErrTooLarge: a transaction, or one operation outside a transaction,
+	// writes more than the store can commit atomically (see Limiter).
+	// Nothing was written.
+	ErrTooLarge = errors.New("ablage: too large for one transaction")
 )
+
+// Limiter is a Store that commits a transaction atomically only up to a
+// limit, such as cosmosstore (Cosmos DB takes at most 100 operations per
+// transactional batch). A transaction, or an operation outside one, that
+// writes more fails with ErrTooLarge and writes nothing; it is never
+// committed in parts. The SQL stores and memstore have no such limit.
+type Limiter interface {
+	// MaxWrites is how many rows one transaction can write, counting each
+	// row once however often it is written. A row the store keeps with
+	// helper records (cosmosstore: one per unique value set or released)
+	// counts more; see the store's documentation.
+	MaxWrites() int
+}
 
 // Store keeps rows in tables. Implementations: sqlstore (SQLite, Postgres)
 // and memstore (in memory, for tests). All implementations pass the suite in
@@ -39,8 +56,8 @@ var (
 // thousands), in every operation.
 //
 // Optional interfaces add operations: Aggregator and UniqueUpserter. Every
-// store of this
-// module implements them; storetest checks them where present.
+// store of this module implements them; storetest checks them where
+// present. A store may limit how much one transaction writes (Limiter).
 type Store interface {
 	// Declare adds tables to the store; see Catalog.Declare. Usually called
 	// by NewRepository. Declare all tables, then Migrate.

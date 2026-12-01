@@ -25,16 +25,24 @@ type txn struct {
 	done    bool
 	// blind: a single Insert outside a transaction. It reads nothing first;
 	// the batch checks everything: creating a taken id or unique value
-	// fails with 409, and a read of each referenced row fails with 404.
+	// fails with 409, and the touch of a missing referenced row with 404.
 	blind   bool
-	asserts []assert
+	touches []touch
 }
 
-// assert is a read in the commit batch: the row must exist.
-type assert struct {
+// touch is a patch of a referenced row in the commit batch. It fails if
+// the row is gone, and it changes the row's ETag, so a concurrent delete
+// of the row (which is conditional on the ETag it read) fails and starts
+// over, then finding the new reference.
+type touch struct {
 	id  string
-	err error
+	err error // the error if the row is gone
 }
+
+// savepoint is the state of a transaction before an operation.
+type savepoint struct{ undo, touches int }
+
+func (x *txn) savepoint() savepoint { return savepoint{len(x.undo), len(x.touches)} }
 
 // entry is a document as this transaction sees it. Entries are never
 // changed in place; put stores a new one.
@@ -73,7 +81,9 @@ func (x *txn) put(e *entry) {
 	x.overlay[e.id] = e
 }
 
-func (x *txn) rollbackTo(mark int) {
+func (x *txn) rollbackTo(sp savepoint) {
+	x.touches = x.touches[:sp.touches]
+	mark := sp.undo
 	for i := len(x.undo) - 1; i >= mark; i-- {
 		u := x.undo[i]
 		if u.prev == nil {
@@ -155,6 +165,12 @@ func idEq(c ablage.Cond) (string, bool) {
 // find returns the rows matching a checked query, with the writes of the
 // transaction applied.
 func (x *txn) find(ctx context.Context, t ablage.Table, q ablage.Query) ([]*entry, error) {
+	return x.findFields(ctx, t, q, nil)
+}
+
+// findFields is find; with fields, rows read from the server hold only
+// those fields (others are NULL or zero) and must not be written back.
+func (x *txn) findFields(ctx context.Context, t ablage.Table, q ablage.Query, fields []string) ([]*entry, error) {
 	// A row by id: a point read instead of a query.
 	if id, ok := idEq(q.Where); ok {
 		e, err := x.load(ctx, t, rowDocID(t.Name, id))
@@ -174,7 +190,19 @@ func (x *txn) find(ctx context.Context, t ablage.Table, q ablage.Query) ([]*entr
 		}
 	}
 	b := newBuilder(t)
-	sql := "SELECT * FROM c WHERE c.t = " + b.param(t.Name) + " AND " + b.where(q.Where) + orderBy(q)
+	sel := "*"
+	if fields != nil {
+		parts := []string{`"id": c.id`, `"r": c.r`}
+		seen := map[string]bool{"id": true}
+		for _, f := range fields {
+			if !seen[f] {
+				seen[f] = true
+				parts = append(parts, `"`+f+`": `+path(f))
+			}
+		}
+		sel = `VALUE {` + parts[0] + `, ` + parts[1] + `, "v": {` + strings.Join(parts[2:], ", ") + `}}`
+	}
+	sql := "SELECT " + sel + " FROM c WHERE c.t = " + b.param(t.Name) + " AND " + b.where(q.Where) + orderBy(q)
 	exact := b.exact && len(mine) == 0
 	switch {
 	case exact && (q.Limit > 0 || q.Offset > 0):
@@ -378,7 +406,8 @@ func (x *txn) claim(ctx context.Context, t ablage.Table, old, row ablage.Row) er
 }
 
 // checkRefs checks that the references row sets (or changes from old)
-// point to existing rows.
+// point to existing rows, and touches them in the commit batch (see
+// touch) unless the store was opened WithoutReferenceTouches.
 func (x *txn) checkRefs(ctx context.Context, t ablage.Table, old, row ablage.Row) error {
 	for _, f := range t.Fields {
 		if f.Ref == "" {
@@ -396,16 +425,18 @@ func (x *txn) checkRefs(ctx context.Context, t ablage.Table, old, row ablage.Row
 			return err
 		}
 		missing := fmt.Errorf("%w: %s.%s points to the missing %s %q", ablage.ErrReference, t.Name, f.Name, f.Ref, id)
-		if x.blind {
-			x.asserts = append(x.asserts, assert{rowDocID(rt.Name, id), missing})
-			continue
+		docID := rowDocID(rt.Name, id)
+		if !x.blind {
+			e, err := x.load(ctx, rt, docID)
+			if err != nil {
+				return err
+			}
+			if e.row == nil {
+				return missing
+			}
 		}
-		e, err := x.load(ctx, rt, rowDocID(rt.Name, id))
-		if err != nil {
-			return err
-		}
-		if e.row == nil {
-			return missing
+		if x.blind || !x.sh.looseRefs {
+			x.touches = append(x.touches, touch{docID, missing})
 		}
 	}
 	return nil
@@ -520,18 +551,25 @@ type batchOp struct {
 }
 
 const (
-	opRead = iota
+	opTouch = iota
 	opDelete
 	opReplace
 	opCreate
+	opUpsert
 )
 
 // commit writes the buffered documents: deletes first (so released unique
 // values can be claimed again), then replaces, then creates.
 func (x *txn) commit(ctx context.Context) error {
 	var ops []batchOp
-	for _, a := range x.asserts {
-		ops = append(ops, batchOp{phase: 0, kind: opRead, id: a.id, missing: a.err})
+	touched := map[string]bool{}
+	for _, tc := range x.touches {
+		// A row this transaction writes is checked by its own ETag.
+		if x.overlay[tc.id] != nil || touched[tc.id] {
+			continue
+		}
+		touched[tc.id] = true
+		ops = append(ops, batchOp{phase: 0, kind: opTouch, id: tc.id, missing: tc.err})
 	}
 	seen := map[string]bool{}
 	for _, id := range x.order {
@@ -566,27 +604,18 @@ func (x *txn) commit(ctx context.Context) error {
 		}
 	}
 	slices.SortStableFunc(ops, func(a, b batchOp) int { return a.phase - b.phase })
-	var chunks [][]batchOp
+	if len(ops) == 0 {
+		return nil
+	}
 	size := 0
 	for _, op := range ops {
-		n := len(chunks)
-		if n == 0 || len(chunks[n-1]) == maxBatchOps || size+len(op.body) > maxBatchBytes {
-			chunks = append(chunks, nil)
-			n++
-			size = 0
-		}
-		chunks[n-1] = append(chunks[n-1], op)
 		size += len(op.body) + 100
 	}
-	for i, chunk := range chunks {
-		if err := x.execute(ctx, chunk); err != nil {
-			if i > 0 {
-				return fmt.Errorf("cosmosstore: transaction partly committed (%d of %d batches): %w", i, len(chunks), err)
-			}
-			return err
-		}
+	if len(ops) > maxBatchOps || size > maxBatchBytes {
+		return fmt.Errorf("%w: %d documents, %d KB (Cosmos DB takes at most %d documents and 2 MB in one transaction)",
+			ablage.ErrTooLarge, len(ops), size>>10, maxBatchOps)
 	}
-	return nil
+	return x.execute(ctx, ops)
 }
 
 func (x *txn) execute(ctx context.Context, ops []batchOp) error {
@@ -598,8 +627,12 @@ func (x *txn) execute(ctx context.Context, ops []batchOp) error {
 			o = &azcosmos.TransactionalBatchItemOptions{IfMatchETag: &etag}
 		}
 		switch op.kind {
-		case opRead:
-			b.ReadItem(op.id, nil)
+		case opTouch:
+			var p azcosmos.PatchOperations
+			p.AppendIncrement("/rv", 1)
+			b.PatchItem(op.id, p, nil)
+		case opUpsert:
+			b.UpsertItem(op.body, nil)
 		case opDelete:
 			b.DeleteItem(op.id, o)
 		case opReplace:

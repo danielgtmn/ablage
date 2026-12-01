@@ -1,7 +1,7 @@
 # ablage
 
-Typed repositories for Go on SQLite, Postgres and memory, with tenant
-scopes, soft delete and optimistic concurrency built in.
+Typed repositories for Go on SQLite, Postgres, Azure Cosmos DB and memory,
+with tenant scopes, soft delete and optimistic concurrency built in.
 
 ```go
 type Customer struct {
@@ -16,7 +16,7 @@ type Customer struct {
 	Tags      []string // stored as JSON
 }
 
-store, _ := sqlstore.New(db, sqlstore.Postgres) // or sqlstore.SQLite, or memstore.New()
+store, _ := sqlstore.New(db, sqlstore.Postgres) // or sqlstore.SQLite, cosmosstore.New(container, tenant), memstore.New()
 customers, _ := ablage.NewRepository[Customer](store, "customers",
 	ablage.WithUniqueIndex("tenant_id", "email"),
 	ablage.WithScope(func(ctx context.Context) (ablage.Cond, error) {
@@ -63,13 +63,15 @@ customers.Delete(ctx, c.ID) // soft delete: the email is free again
 - **Transactions** with `store.Tx` and `repo.With(tx)`.
 
 Errors to test with `errors.Is`: `ErrNotFound`, `ErrDuplicate`,
-`ErrReference`, `ErrStale`, `ErrOutOfScope`, `ErrUnsupported`.
+`ErrReference`, `ErrStale`, `ErrOutOfScope`, `ErrUnsupported`, `ErrTooLarge`
+(Cosmos DB: a transaction writing more than 100 documents).
 
 ## Install
 
 ```sh
 go get github.com/danielgtmn/ablage
 go get modernc.org/sqlite           # or github.com/jackc/pgx/v5 for Postgres
+go get github.com/danielgtmn/ablage/cosmosstore   # for Azure Cosmos DB
 ```
 
 ## Documentation

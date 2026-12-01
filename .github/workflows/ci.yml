@@ -1,6 +1,6 @@
-# Checks every change. The job names (go, lint) are used as required status
-# checks in the branch protection rules; renaming one means updating the
-# rules as well.
+# Checks every change. The job names (go, lint; cosmos once added) are used as
+# required status checks in the branch protection rules; renaming one means
+# updating the rules as well.
 #
 # On pull requests, jobs run only when files they check changed (a skipped
 # job counts as passed for the branch rules). Pushes to main,
@@ -29,6 +29,7 @@ jobs:
     outputs:
       go: ${{ steps.filter.outputs.go }}
       lint: ${{ steps.filter.outputs.lint }}
+      cosmos: ${{ steps.filter.outputs.cosmos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +44,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
-          all() { for k in go lint; do echo "$k=true" >> "$GITHUB_OUTPUT"; done; }
+          all() { for k in go lint cosmos; do echo "$k=true" >> "$GITHUB_OUTPUT"; done; }
           if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             files="$(git diff --name-only "$BEFORE" "$AFTER")"
           elif [ "$EVENT" != "pull_request" ]; then
@@ -64,6 +65,8 @@ jobs:
           {
             echo "go=$(has '(\.go$|^go\.(mod|sum)$)')"
             echo "lint=$(has '(\.sh$|^\.github/workflows/)')"
+            # cosmosstore builds on the root package: any Go change.
+            echo "cosmos=$(has '(\.go$|(^|/)go\.(mod|sum)$)')"
           } | tee -a "$GITHUB_OUTPUT"
 
   go:
@@ -113,6 +116,48 @@ jobs:
           set -o pipefail
           go test -count=1 -run '/Postgres' -v ./... | tee /tmp/pg.log
           ! grep -q -- '--- SKIP' /tmp/pg.log
+
+  # cosmosstore is its own module; its tests run against the Cosmos DB
+  # emulator (1.7 GB, so not in the go job).
+  cosmos:
+    needs: changes
+    if: needs.changes.outputs.cosmos == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      cosmos:
+        image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+        env:
+          ENABLE_TELEMETRY: "false"
+          ENABLE_EXPLORER: "false"
+        ports: ["8081:8081", "8080:8080"]
+        options: >-
+          --health-cmd "curl -sf http://localhost:8080/ready"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 60
+    env:
+      ABLAGE_TEST_COSMOS: http://localhost:8081/
+    defaults:
+      run:
+        working-directory: cosmosstore
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: cosmosstore/go.mod
+          cache-dependency-path: cosmosstore/go.sum
+          cache: true
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        # A missing emulator must fail the job, not skip the tests.
+        run: |
+          set -o pipefail
+          go test -race -count=1 -v ./... | tee /tmp/cosmos.log
+          ! grep -q -- '--- SKIP' /tmp/cosmos.log
 
   lint:
     needs: changes

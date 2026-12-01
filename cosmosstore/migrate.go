@@ -184,13 +184,14 @@ func (s *Store) evolve(ctx context.Context, old, t ablage.Table) error {
 			}
 			claimed[g] = true
 			body, _ := json.Marshal(doc{ID: g, PK: s.sh.pkValue, T: guardType, R: d.R, TB: t.Name, IX: ix})
-			ops = append(ops, batchOp{kind: opCreate, id: g, body: body})
+			ops = append(ops, batchOp{kind: opUpsert, id: g, body: body}) // upsert: a rerun after a failure finds some already
 		}
 	}
 	return x.executeAll(ctx, ops)
 }
 
-// executeAll runs operations in batches; it is not atomic.
+// executeAll runs operations in batches; it is not atomic. Only Migrate
+// uses it, whose steps can be run again.
 func (x *txn) executeAll(ctx context.Context, ops []batchOp) error {
 	for len(ops) > 0 {
 		n := min(len(ops), maxBatchOps)

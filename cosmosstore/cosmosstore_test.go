@@ -298,3 +298,50 @@ func TestConcurrentUnique(t *testing.T) {
 		t.Errorf("%d inserts succeeded, %d rows hold the value; want 1 and 1", won, n)
 	}
 }
+
+var (
+	parents  = ablage.Table{Name: "parents", Fields: []ablage.Field{{Name: "name", Type: ablage.String}}}
+	children = ablage.Table{Name: "children", Fields: []ablage.Field{{Name: "parent", Type: ablage.String, Ref: "parents"}}}
+)
+
+// A delete and a write referencing the deleted row at the same time never
+// leave a dangling reference: whichever commits second fails.
+func TestReferenceRace(t *testing.T) {
+	s := open(t)
+	must(t, s.Declare(parents, children))
+	must(t, s.Migrate(ctx))
+	must(t, s.Insert(ctx, "parents", ablage.Row{"id": "p", "name": "P"}))
+
+	// The child's transaction checks the parent, then the parent goes.
+	err := s.Tx(ctx, func(tx ablage.Store) error {
+		if err := tx.Insert(ctx, "children", ablage.Row{"id": "c1", "parent": "p"}); err != nil {
+			return err
+		}
+		_, err := s.Delete(ctx, "parents", ablage.Eq("id", "p"))
+		return err
+	})
+	if !errors.Is(err, ablage.ErrReference) {
+		t.Errorf("insert committed after its parent was deleted: %v, want ErrReference", err)
+	}
+
+	// The delete's transaction finds no children, then one is inserted.
+	must(t, s.Insert(ctx, "parents", ablage.Row{"id": "q", "name": "Q"}))
+	err = s.Tx(ctx, func(tx ablage.Store) error {
+		if _, err := tx.Delete(ctx, "parents", ablage.Eq("id", "q")); err != nil {
+			return err
+		}
+		return s.Insert(ctx, "children", ablage.Row{"id": "c2", "parent": "q"})
+	})
+	if !errors.Is(err, ablage.ErrStale) {
+		t.Errorf("delete committed after a child appeared: %v, want ErrStale", err)
+	}
+	n, err := s.Count(ctx, "parents", ablage.Eq("id", "q"))
+	must(t, err)
+	if n != 1 {
+		t.Error("the referenced parent was deleted")
+	}
+	// Outside a transaction the delete starts over and sees the child.
+	if _, err := s.Delete(ctx, "parents", ablage.Eq("id", "q")); !errors.Is(err, ablage.ErrReference) {
+		t.Errorf("delete of a referenced row: %v, want ErrReference", err)
+	}
+}

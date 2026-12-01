@@ -21,6 +21,8 @@ suite tests when a store has them:
 - `ablage.Aggregator` (`Aggregate`): check with `Table.CheckAggregation`; `Aggregation.Apply` defines the result. Without it, `ablage.Aggregate` and `Repository.Aggregate` fail with `ErrUnsupported`.
 - `ablage.UniqueUpserter` (`UpsertOn`): `Upsert` with the conflict on a unique index. `Table.CheckConflict` finds the index, `Table.Conflicts` defines a conflict; the conflict on the index is checked before the id and other unique values. Without it, `ablage.UpsertOn` and `Repository.UpsertOn` fail with `ErrUnsupported`.
 
-`memstore` is the reference implementation.
+A store that can commit a transaction atomically only up to a limit implements `ablage.Limiter` (`MaxWrites`) and fails beyond it with `ErrTooLarge`, writing nothing; never commit in parts. The suite checks it when a store has it; it must be at least 50 rows.
+
+`memstore` is the reference implementation; `cosmosstore` shows a store without SQL.
 
 Before 1.0, the `Store` interface may grow (e.g. for iterating or bulk writes); such changes are marked as breaking in the release notes.
