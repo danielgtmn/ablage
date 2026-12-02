@@ -49,7 +49,7 @@ A store lives in one container and one **logical partition**: every document car
 
 Storage: String as is (Cosmos DB compares by code point, the byte order of UTF-8), Int and Float as 16 hex digits that sort like the numbers (JSON numbers would lose int64 precision and cannot hold infinity), Time as fixed-width UTC text, Bytes as hex, JSON as text, Bool as JSON.
 
-For tests, the [vNext emulator](https://learn.microsoft.com/azure/cosmos-db/emulator-linux) runs everything (`make cosmos`). It does not check composite indexes, reports no real request charges, and fails every query on a container after its properties were replaced: do not call `UpdateIndexingPolicy` against it.
+For tests, the [vNext emulator](https://learn.microsoft.com/azure/cosmos-db/emulator-linux) runs everything (`make cosmos`). It does not check composite indexes, reports no real request charges, and fails every query on a container after its properties were replaced ([emulator bug #393](https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/393), images since vnext-EN20261117pre): do not call `UpdateIndexingPolicy` against it.
 
 ## Memory
 

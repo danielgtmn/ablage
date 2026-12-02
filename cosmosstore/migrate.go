@@ -254,8 +254,10 @@ func IndexingPolicy(tables ...ablage.Table) *azcosmos.IndexingPolicy {
 // IndexingPolicy(tables...) if it differs, and reports whether it did.
 // Changing it makes Cosmos DB rebuild indexes in the background, which
 // costs RU: call it on deploy, not on every start. Migrate does not call
-// it. (The vNext emulator fails every query on a container after its
-// properties were replaced: do not call it against the emulator.)
+// it. (The vNext emulator images on PostgreSQL 18 fail every query on a
+// container after its properties were replaced, see
+// https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/393:
+// do not call it against the emulator.)
 func UpdateIndexingPolicy(ctx context.Context, c *azcosmos.ContainerClient, tables ...ablage.Table) (bool, error) {
 	r, err := c.Read(ctx, nil)
 	if err != nil {
