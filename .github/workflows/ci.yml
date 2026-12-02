@@ -1,5 +1,5 @@
-# Checks every change. The job names (go, lint; cosmos once added) are used as
-# required status checks in the branch protection rules; renaming one means
+# Checks every change. The job names (go, lint, cosmos) are used as
+# required status checks in the ruleset of main; renaming one means
 # updating the rules as well.
 #
 # On pull requests, jobs run only when files they check changed (a skipped

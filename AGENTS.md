@@ -98,7 +98,7 @@ to end, say so explicitly.
 ## Git, pull requests, releases
 
 - `main` is protected: pull requests only, merged with a **merge commit**.
-  Required checks: `go`, `lint`, `commits`. CI skips jobs whose files did
+  Required checks: `go`, `lint`, `cosmos`, `commits`. CI skips jobs whose files did
   not change.
 - **Conventional Commits** for every commit on `main` and every PR title
   (`feat:`, `fix:`, `perf:`, `docs:`, `chore:`, `ci:`, `refactor:`,
