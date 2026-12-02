@@ -109,7 +109,7 @@ to end, say so explicitly.
   publishes a GitHub release. Apps then `go get github.com/danielgtmn/ablage@vX.Y.Z`.
   There is no release branch. `cosmosstore` is released separately (input
   `module=cosmosstore`, tags `cosmosstore/vX.Y.Z`); its `go.mod` must then
-  require a released ablage version instead of the development placeholder. A pushed version is permanent (the Go module
+  require a released ablage version (the `replace` to `../` stays for development). A pushed version is permanent (the Go module
   proxy keeps it), so release on purpose, not on every merge. Before 1.0,
   breaking changes are expected; mark them with `!`.
 - Update the wiki (and README where it covers the same) in the same PR as
