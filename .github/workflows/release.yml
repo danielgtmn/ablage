@@ -17,13 +17,29 @@
 #
 # If the release job fails after the tag was pushed, use "Re-run failed
 # jobs": re-running the tag job finds the tag already there.
+#
+# The module input picks what to release: ablage (tags v<version>) or
+# cosmosstore, its own module in cosmosstore/ (tags cosmosstore/v<version>,
+# `go get github.com/danielgtmn/ablage/cosmosstore@v<version>`). Its
+# go.mod must require a released ablage version, not the development
+# placeholder: release ablage first, require that version in
+# cosmosstore/go.mod, merge, then release cosmosstore.
 name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      module:
+        description: Module to release
+        type: choice
+        options: [ablage, cosmosstore]
+        default: ablage
 
 permissions:
   contents: read
+
+env:
+  PREFIX: ${{ inputs.module == 'cosmosstore' && 'cosmosstore/v' || 'v' }}
 
 concurrency:
   group: release
@@ -50,10 +66,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Check that cosmosstore requires a released ablage
+        if: inputs.module == 'cosmosstore'
+        run: |
+          if grep -Eq 'github.com/danielgtmn/ablage v0\.0\.0-' cosmosstore/go.mod; then
+            echo "::error::cosmosstore/go.mod requires the development placeholder of ablage. Release ablage, require that version, then release cosmosstore."
+            exit 1
+          fi
+
       - uses: wemogy/get-release-version-action@ce83cb81cc4a9b120ff773b0f6c7be0d6ce0f9cf # v4.3.7
         id: version
         with:
-          prefix: v
+          prefix: ${{ env.PREFIX }}
           git-username: github-actions[bot]
           git-email: 41898282+github-actions[bot]@users.noreply.github.com
 
@@ -64,9 +88,9 @@ jobs:
           CREATED: ${{ steps.version.outputs.tag-created }}
         run: |
           if [ "$CREATED" = true ]; then
-            echo "Releasing v$VERSION (previous: ${PREVIOUS:+v}${PREVIOUS:-none})." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Releasing $PREFIX$VERSION (previous: ${PREVIOUS:+$PREFIX}${PREVIOUS:-none})." | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "No feat:, fix: or perf: commits since ${PREVIOUS:+v}${PREVIOUS:-the start}; nothing to release." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No feat:, fix: or perf: commits since ${PREVIOUS:+$PREFIX}${PREVIOUS:-the start}; nothing to release." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
   release:
@@ -79,7 +103,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
-      VERSION: v${{ needs.tag.outputs.version }}
+      VERSION: ${{ inputs.module == 'cosmosstore' && 'cosmosstore/v' || 'v' }}${{ needs.tag.outputs.version }}
       PREVIOUS: ${{ needs.tag.outputs.previous-version }}
     steps:
       - name: Publish the release
@@ -89,9 +113,16 @@ jobs:
             echo "Release $VERSION exists already."
             exit 0
           fi
-          flags=(--verify-tag --title "$VERSION" --generate-notes --latest)
-          if [ -n "$PREVIOUS" ] && [ "v$PREVIOUS" != "$VERSION" ]; then
-            flags+=(--notes-start-tag "v$PREVIOUS")
+          flags=(--verify-tag --title "$VERSION" --generate-notes)
+          module="github.com/${GH_REPO}"
+          if [ "$PREFIX" = v ]; then
+            flags+=(--latest)
+          else
+            flags+=(--latest=false)
+            module="$module/${PREFIX%/v}"
+          fi
+          if [ -n "$PREVIOUS" ] && [ "$PREFIX$PREVIOUS" != "$VERSION" ]; then
+            flags+=(--notes-start-tag "$PREFIX$PREVIOUS")
           fi
           gh release create "$VERSION" "${flags[@]}"
-          echo "Released $VERSION: go get github.com/${GH_REPO}@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Released $VERSION: go get ${module}@v${VERSION##*v}" | tee -a "$GITHUB_STEP_SUMMARY"

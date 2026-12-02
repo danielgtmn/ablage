@@ -55,6 +55,7 @@ func Run(t *testing.T, open Opener) {
 		{"LongInTypes", testLongInTypes},
 		{"Aggregate", testAggregate},
 		{"UpsertOn", testUpsertOn},
+		{"TooLarge", testTooLarge},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) { tc.fn(t, open) })
@@ -742,12 +743,15 @@ func testCascadeCount(t *testing.T, open Opener) {
 // in every operation and nested in other conditions.
 func testLongIn(t *testing.T, open Opener) {
 	s := setup(t, open)
-	must(t, s.Tx(ctx, func(tx ablage.Store) error {
-		for i := range 500 {
-			insert(t, tx, "people", ablage.Row{"id": fmt.Sprintf("p%06d", i), "name": fmt.Sprintf("n%05d", 1000-i), "age": i})
-		}
-		return nil
-	}))
+	// In transactions of 50 rows, which every store takes (see Limiter).
+	for start := 0; start < 500; start += 50 {
+		must(t, s.Tx(ctx, func(tx ablage.Store) error {
+			for i := start; i < start+50; i++ {
+				insert(t, tx, "people", ablage.Row{"id": fmt.Sprintf("p%06d", i), "name": fmt.Sprintf("n%05d", 1000-i), "age": i})
+			}
+			return nil
+		}))
+	}
 	// 70,000 ids (more than SQLite and Postgres take parameters), every second one of the rows among them, and duplicates.
 	var list []string
 	for i := range 70000 {
@@ -769,12 +773,12 @@ func testLongIn(t *testing.T, open Opener) {
 	count(ablage.And(in, ablage.Lt("age", 100)), 50)
 	expectIDs(t, s, "people", ablage.Query{Where: in, OrderBy: []ablage.Order{ablage.Asc("name")}, Limit: 3, Offset: 1},
 		"p000496", "p000494", "p000492")
-	n, err := s.Update(ctx, "people", ablage.Row{"visits": ablage.Incr(1)}, in)
+	n, err := s.Update(ctx, "people", ablage.Row{"visits": ablage.Incr(1)}, ablage.And(in, ablage.Gte("age", 400)))
 	must(t, err)
-	if n != 250 {
-		t.Errorf("updated %d, want 250", n)
+	if n != 50 {
+		t.Errorf("updated %d, want 50", n)
 	}
-	count(ablage.Eq("visits", 1), 250)
+	count(ablage.Eq("visits", 1), 50)
 	ok, err := s.Upsert(ctx, "people", ablage.Row{"id": "p000002", "name": "x"}, ablage.Row{"name": "upserted"}, in)
 	must(t, err)
 	if !ok || get(t, s, "people", "p000002")["name"] != "upserted" {
@@ -1050,5 +1054,66 @@ func testUpsertOn(t *testing.T, open Opener) {
 		if _, err := u.UpsertOn(ctx, "members", bad, ablage.Row{"id": "z", "tenant": "t"}, bump, ablage.All); err == nil {
 			t.Errorf("conflict target %v accepted", bad)
 		}
+	}
+}
+
+// A store with a limit (Limiter) refuses a transaction or operation
+// writing more rows than it can commit atomically, and writes nothing. A
+// store without one commits a transaction larger than any limit.
+func testTooLarge(t *testing.T, open Opener) {
+	slots := ablage.Table{Name: "slots", Fields: []ablage.Field{{Name: "n", Type: ablage.Int}}}
+	s := setup(t, open, slots)
+	fill := func(tx ablage.Store, from, n int) error {
+		for i := from; i < from+n; i++ {
+			if err := tx.Insert(ctx, "slots", ablage.Row{"id": fmt.Sprintf("s%06d", i)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	l, ok := s.(ablage.Limiter)
+	if !ok {
+		// Without a limit, a transaction larger than any limit commits.
+		must(t, s.Tx(ctx, func(tx ablage.Store) error { return fill(tx, 0, 150) }))
+		if n, err := s.Count(ctx, "slots", ablage.All); err != nil || n != 150 {
+			t.Errorf("%d rows (%v), want 150", n, err)
+		}
+		return
+	}
+	max := l.MaxWrites()
+	if max < 50 {
+		t.Fatalf("MaxWrites %d: a store must take transactions of at least 50 rows", max)
+	}
+	// Exactly the limit fits; rewriting a row does not count again.
+	must(t, s.Tx(ctx, func(tx ablage.Store) error {
+		if err := fill(tx, 0, max); err != nil {
+			return err
+		}
+		_, err := tx.Update(ctx, "slots", ablage.Row{"n": 1}, ablage.All)
+		return err
+	}))
+	// One more row does not.
+	err := s.Tx(ctx, func(tx ablage.Store) error { return fill(tx, max, max+1) })
+	if !errors.Is(err, ablage.ErrTooLarge) {
+		t.Errorf("transaction over the limit: %v, want ErrTooLarge", err)
+	}
+	// Neither does one operation outside a transaction.
+	must(t, s.Tx(ctx, func(tx ablage.Store) error { return fill(tx, max, 1) }))
+	if _, err := s.Update(ctx, "slots", ablage.Row{"n": 2}, ablage.All); !errors.Is(err, ablage.ErrTooLarge) {
+		t.Errorf("update over the limit: %v, want ErrTooLarge", err)
+	}
+	if _, err := s.Delete(ctx, "slots", ablage.All); !errors.Is(err, ablage.ErrTooLarge) {
+		t.Errorf("delete over the limit: %v, want ErrTooLarge", err)
+	}
+	// Nothing of the refused writes is kept.
+	n, err := s.Count(ctx, "slots", ablage.All)
+	must(t, err)
+	if n != int64(max+1) {
+		t.Errorf("%d rows, want %d", n, max+1)
+	}
+	n, err = s.Count(ctx, "slots", ablage.Eq("n", 2))
+	must(t, err)
+	if n != 0 {
+		t.Errorf("%d rows of the refused update were written", n)
 	}
 }
