@@ -19,5 +19,5 @@
 // as JSON; types implementing encoding.TextMarshaler and TextUnmarshaler as
 // strings.
 //
-// Documentation: https://github.com/danielgtmn/ablage/wiki
+// Documentation: https://github.com/ownlabs-dev/ablage/wiki
 package ablage

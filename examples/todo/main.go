@@ -22,8 +22,8 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
-	"github.com/danielgtmn/ablage"
-	"github.com/danielgtmn/ablage/sqlstore"
+	"github.com/ownlabs-dev/ablage"
+	"github.com/ownlabs-dev/ablage/sqlstore"
 )
 
 // Todo is one entry of a list.

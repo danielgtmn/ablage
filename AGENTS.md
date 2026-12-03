@@ -106,7 +106,7 @@ to end, say so explicitly.
 - **Releases are made by hand from `main`:** run the Release workflow
   (`gh workflow run release.yml --ref main`). It tags the next version
   computed from the commits (`fix:` patch, `feat:` minor, `!` major) and
-  publishes a GitHub release. Apps then `go get github.com/danielgtmn/ablage@vX.Y.Z`.
+  publishes a GitHub release. Apps then `go get github.com/ownlabs-dev/ablage@vX.Y.Z`.
   There is no release branch. `cosmosstore` is released separately (input
   `module=cosmosstore`, tags `cosmosstore/vX.Y.Z`); its `go.mod` must then
   require a released ablage version (the `replace` to `../` stays for development). A pushed version is permanent (the Go module

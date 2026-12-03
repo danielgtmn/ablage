@@ -1,4 +1,4 @@
-module github.com/danielgtmn/ablage
+module github.com/ownlabs-dev/ablage
 
 go 1.26.0
 

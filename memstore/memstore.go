@@ -15,7 +15,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/danielgtmn/ablage"
+	"github.com/ownlabs-dev/ablage"
 )
 
 // Store is an in-memory ablage.Store.

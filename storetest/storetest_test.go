@@ -3,8 +3,8 @@ package storetest_test
 import (
 	"testing"
 
-	"github.com/danielgtmn/ablage/internal/testdb"
-	"github.com/danielgtmn/ablage/storetest"
+	"github.com/ownlabs-dev/ablage/internal/testdb"
+	"github.com/ownlabs-dev/ablage/storetest"
 )
 
 func TestStores(t *testing.T) {

@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtmn/ablage"
+	"github.com/ownlabs-dev/ablage"
 )
 
 // Opener returns a fresh, empty store for one test.

@@ -4,8 +4,8 @@ Thanks for helping. ablage is a small project, so a short heads-up before larger
 
 ## Before you start
 
-- **Questions and ideas:** [Discussions](https://github.com/danielgtmn/ablage/discussions).
-- **Bugs and concrete features:** [issues](https://github.com/danielgtmn/ablage/issues/new/choose). For anything bigger than a small fix, and for every new operator, type or store, comment on the issue (or open one) first, so we can agree on the approach.
+- **Questions and ideas:** [Discussions](https://github.com/ownlabs-dev/ablage/discussions).
+- **Bugs and concrete features:** [issues](https://github.com/ownlabs-dev/ablage/issues/new/choose). For anything bigger than a small fix, and for every new operator, type or store, comment on the issue (or open one) first, so we can agree on the approach.
 - **Security problems:** never in public, see [SECURITY.md](SECURITY.md).
 
 ## Setting up

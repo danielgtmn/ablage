@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtmn/ablage"
+	"github.com/ownlabs-dev/ablage"
 )
 
 type project struct {

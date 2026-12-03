@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ablage-logo-light.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/ablage-logo-dark.svg">
+  <img src="docs/images/ablage-logo-dark.svg" alt="ablage" height="56">
+</picture>
+
 # ablage
 
 Typed repositories for Go on SQLite, Postgres, Azure Cosmos DB and memory,
@@ -69,14 +75,16 @@ Errors to test with `errors.Is`: `ErrNotFound`, `ErrDuplicate`,
 ## Install
 
 ```sh
-go get github.com/danielgtmn/ablage
+go get github.com/ownlabs-dev/ablage
 go get modernc.org/sqlite           # or github.com/jackc/pgx/v5 for Postgres
-go get github.com/danielgtmn/ablage/cosmosstore   # for Azure Cosmos DB
+go get github.com/ownlabs-dev/ablage/cosmosstore   # for Azure Cosmos DB
 ```
+
+The module moved from `github.com/danielgtmn/ablage` to `github.com/ownlabs-dev/ablage`. Versions up to v0.4.0 stay available under the old path; from v0.5.0 on, require the new one and change the imports. The same holds for `cosmosstore` (up to cosmosstore/v0.1.0 under the old path, from cosmosstore/v0.2.0 under the new one). The code is the same.
 
 ## Documentation
 
-See the [wiki](https://github.com/danielgtmn/ablage/wiki): getting started,
+See the [wiki](https://github.com/ownlabs-dev/ablage/wiki): getting started,
 repositories, conditions and queries, schema and migrations, stores,
 transactions, and how to write a store of your own. `examples/todo` is a
 small app to try it.

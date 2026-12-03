@@ -15,9 +15,9 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib" // registers "pgx"
 	_ "modernc.org/sqlite"             // registers "sqlite"
 
-	"github.com/danielgtmn/ablage"
-	"github.com/danielgtmn/ablage/memstore"
-	"github.com/danielgtmn/ablage/sqlstore"
+	"github.com/ownlabs-dev/ablage"
+	"github.com/ownlabs-dev/ablage/memstore"
+	"github.com/ownlabs-dev/ablage/sqlstore"
 )
 
 // PostgresEnv names the variable holding a Postgres DSN for the tests, e.g.

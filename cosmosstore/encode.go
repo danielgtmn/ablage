@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/danielgtmn/ablage"
+	"github.com/ownlabs-dev/ablage"
 )
 
 // Documents. All tables of a store share one container and one logical

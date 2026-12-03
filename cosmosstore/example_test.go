@@ -6,8 +6,8 @@ import (
 	"os"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/data/azcosmos"
-	"github.com/danielgtmn/ablage"
-	"github.com/danielgtmn/ablage/cosmosstore"
+	"github.com/ownlabs-dev/ablage"
+	"github.com/ownlabs-dev/ablage/cosmosstore"
 )
 
 type customer struct {

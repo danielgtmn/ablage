@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/danielgtmn/ablage"
-	"github.com/danielgtmn/ablage/memstore"
+	"github.com/ownlabs-dev/ablage"
+	"github.com/ownlabs-dev/ablage/memstore"
 )
 
 type Project struct {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/danielgtmn/ablage"
-	"github.com/danielgtmn/ablage/memstore"
+	"github.com/ownlabs-dev/ablage"
+	"github.com/ownlabs-dev/ablage/memstore"
 )
 
 func TestTxStoreAfterTx(t *testing.T) {

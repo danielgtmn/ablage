@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/data/azcosmos"
-	"github.com/danielgtmn/ablage"
-	"github.com/danielgtmn/ablage/cosmosstore"
-	"github.com/danielgtmn/ablage/storetest"
+	"github.com/ownlabs-dev/ablage"
+	"github.com/ownlabs-dev/ablage/cosmosstore"
+	"github.com/ownlabs-dev/ablage/storetest"
 )
 
 // EmulatorEnv names the variable holding the endpoint of a Cosmos DB
