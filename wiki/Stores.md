@@ -27,7 +27,7 @@ Tables go into the `search_path` schema. Storage: TEXT with collation "C" (byte 
 `cosmosstore` is its own Go module, so only apps that use it get the Azure SDK:
 
 ```sh
-go get github.com/danielgtmn/ablage/cosmosstore
+go get github.com/ownlabs-dev/ablage/cosmosstore
 ```
 
 ```go

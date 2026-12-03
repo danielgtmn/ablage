@@ -13,10 +13,10 @@ The repository tests (`repository_test.go`) and the store suite (`storetest`) ru
 
 ## Releases
 
-Pull requests go into `main` with a merge commit; titles and commits follow Conventional Commits. A release is made by hand from `main`: in the Actions tab, run **Release** (or `gh workflow run release.yml --ref main`). It tags the next version from the commits since the last tag (`fix:` patch, `feat:` minor, `!` major) on `main`'s head and publishes a GitHub release; without such commits it releases nothing. Apps then use `go get github.com/danielgtmn/ablage@vX.Y.Z`, or `@main` for the latest commit.
+Pull requests go into `main` with a merge commit; titles and commits follow Conventional Commits. A release is made by hand from `main`: in the Actions tab, run **Release** (or `gh workflow run release.yml --ref main`). It tags the next version from the commits since the last tag (`fix:` patch, `feat:` minor, `!` major) on `main`'s head and publishes a GitHub release; without such commits it releases nothing. Apps then use `go get github.com/ownlabs-dev/ablage@vX.Y.Z`, or `@main` for the latest commit.
 
 `cosmosstore` is released on its own: run **Release** with the module `cosmosstore` (`gh workflow run release.yml --ref main -f module=cosmosstore`), which tags `cosmosstore/vX.Y.Z`. Its `go.mod` must require a released ablage version: the `replace` to the local copy stays (Go ignores it for apps that use cosmosstore), so development and CI always build against the ablage in the repository. When cosmosstore needs something new from ablage, release ablage first, require that version in `cosmosstore/go.mod`, merge, then release cosmosstore.
 
 A Go version is just a git tag, and the Go module proxy keeps every version it has seen for good: a published version cannot be changed or deleted, only marked as retracted in `go.mod`. So release on purpose, when `main` is in a state worth keeping.
 
-Rules and conventions: [AGENTS.md](https://github.com/danielgtmn/ablage/blob/main/AGENTS.md). Pull requests: [CONTRIBUTING.md](https://github.com/danielgtmn/ablage/blob/main/CONTRIBUTING.md).
+Rules and conventions: [AGENTS.md](https://github.com/ownlabs-dev/ablage/blob/main/AGENTS.md). Pull requests: [CONTRIBUTING.md](https://github.com/ownlabs-dev/ablage/blob/main/CONTRIBUTING.md).

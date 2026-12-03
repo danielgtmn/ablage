@@ -1,5 +1,5 @@
 # Releases ablage. A Go module is released by its git tag: once v1.2.3 is
-# pushed, `go get github.com/danielgtmn/ablage@v1.2.3` works. There are no
+# pushed, `go get github.com/ownlabs-dev/ablage@v1.2.3` works. There are no
 # archives to build and nothing to upload; the Go module proxy fetches the
 # tagged commit on first use and keeps it for good, so a published version
 # can never be changed or deleted (only retracted in go.mod).
@@ -13,14 +13,14 @@
 # commits releases nothing.
 #
 # Between releases, apps can use main directly:
-# `go get github.com/danielgtmn/ablage@main` (a pseudo-version).
+# `go get github.com/ownlabs-dev/ablage@main` (a pseudo-version).
 #
 # If the release job fails after the tag was pushed, use "Re-run failed
 # jobs": re-running the tag job finds the tag already there.
 #
 # The module input picks what to release: ablage (tags v<version>) or
 # cosmosstore, its own module in cosmosstore/ (tags cosmosstore/v<version>,
-# `go get github.com/danielgtmn/ablage/cosmosstore@v<version>`). Its
+# `go get github.com/ownlabs-dev/ablage/cosmosstore@v<version>`). Its
 # go.mod must require a released ablage version, not the development
 # placeholder: release ablage first, require that version in
 # cosmosstore/go.mod, merge, then release cosmosstore.
@@ -69,7 +69,7 @@ jobs:
       - name: Check that cosmosstore requires a released ablage
         if: inputs.module == 'cosmosstore'
         run: |
-          if grep -Eq 'github.com/danielgtmn/ablage v0\.0\.0-' cosmosstore/go.mod; then
+          if grep -Eq 'github.com/ownlabs-dev/ablage v0\.0\.0-' cosmosstore/go.mod; then
             echo "::error::cosmosstore/go.mod requires the development placeholder of ablage. Release ablage, require that version, then release cosmosstore."
             exit 1
           fi

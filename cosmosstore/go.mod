@@ -1,11 +1,11 @@
-module github.com/danielgtmn/ablage/cosmosstore
+module github.com/ownlabs-dev/ablage/cosmosstore
 
 go 1.26.0
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.21.0
 	github.com/Azure/azure-sdk-for-go/sdk/data/azcosmos v1.5.0
-	github.com/danielgtmn/ablage v0.4.0
+	github.com/ownlabs-dev/ablage v0.5.0
 )
 
 require (
@@ -14,4 +14,4 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 )
 
-replace github.com/danielgtmn/ablage => ../
+replace github.com/ownlabs-dev/ablage => ../
