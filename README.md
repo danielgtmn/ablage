@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ablage-logo-light.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/ablage-logo-dark.svg">
+  <img src="docs/images/ablage-logo-dark.svg" alt="ablage" height="56">
+</picture>
+
 # ablage
 
 Typed repositories for Go on SQLite, Postgres, Azure Cosmos DB and memory,
